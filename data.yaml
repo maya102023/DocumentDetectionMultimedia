@@ -1,0 +1,13 @@
+train: C:\Users\Lenovo\Downloads\MultimediaProject\DocumentDetectionMultimedia.v7i.yolov8\train3
+val: C:\Users\Lenovo\Downloads\MultimediaProject\DocumentDetectionMultimedia.v7i.yolov8\valid
+test: C:\Users\Lenovo\Downloads\MultimediaProject\DocumentDetectionMultimedia.v7i.yolov8\test
+
+nc: 1
+names: ['Text']
+
+roboflow:
+  workspace: ua-rsxzm
+  project: documentdetectionmultimedia
+  version: 9
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/ua-rsxzm/documentdetectionmultimedia/dataset/9

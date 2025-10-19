@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Object Detection & OCR</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        /* Global Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #283044; /* Dark, modern background */
+            color: #ffffff;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 2.5em;
+            color: #c3c2c2;
+            padding: 20px 30px;
+            border-radius: 10px;
+            margin-bottom: 30px;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        /* Upload Container */
+        .upload-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 30px;
+        }
+
+        .upload-container input[type="file"] {
+            padding: 12px;
+            font-size: 1.1em;
+            border: 2px solid #4c96af;
+            border-radius: 8px;
+            width: 200px;
+            transition: 0.3s ease;
+            cursor: pointer;
+           
+        }
+
+        .upload-container input[type="file"]:hover {
+            border-color: #0a2f35;
+        }
+
+        button {
+            padding: 12px 25px;
+            font-size: 1.1em;
+            border: none;
+            border-radius: 8px;
+            background-color: #78A1BB;
+            color: #fff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+        }
+
+        button:hover {
+            background-color: #5a8281;
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        /* Canvas Styles */
+        canvas {
+            border-radius: 8px;
+            border: 1px solid #ddd;
+            max-width: 100%;
+            margin-top: 30px;
+            background-color: transparent;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            display: block;
+        }
+
+        /* Extracted Text Section */
+        #extracted-texts {
+            margin-top: 30px;
+            background-color: #EBF5EE;
+            padding: 20px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(229, 222, 222, 0.1);
+            width: 100%;
+            max-width: 800px;
+            text-align: left;
+        }
+
+        #extracted-texts h2 {
+            font-size: 1.6em;
+            color: #333;
+            margin-bottom: 20px;
+            font-weight: 600;
+        }
+
+        #textList {
+            list-style-type: none;
+            padding-left: 0;
+            font-size: 1.1em;
+        }
+
+        #textList li {
+            background-color: #ffffff;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            font-size: 1.1em;
+            color: #555;
+            transition: all 0.3s ease;
+        }
+
+        #textList li:hover {
+            background-color: #1bc8d4;
+        }
+
+        #textList li:nth-child(odd) {
+            background-color: #fafafa;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 2.2em;
+            }
+
+            .upload-container {
+                flex-direction: column;
+                gap: 15px;
+                align-items: center;
+            }
+
+            button {
+                width: 100%;
+            }
+
+            canvas {
+                width: 100%;
+                max-width: 100%;
+            }
+
+            #extracted-texts {
+                padding: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Object Detection & OCR</h1>
+
+    <div class="upload-container">
+        <input type="file" id="imageInput" accept="image/*" />
+        <button onclick="uploadAndDetect()">Upload & Detect</button>
+        <button onclick="exportPDF()">Export as PDF</button>
+    </div>
+
+    <!-- Canvas for displaying image -->
+    <canvas id="canvas"></canvas>
+
+    <!-- Extracted Texts Display -->
+    <div id="extracted-texts">
+        <h2>Extracted Texts:</h2>
+        <ul id="textList"></ul>
+    </div>
+
+    <script>
+        let detections = [];
+        let extractedTexts = [];
+
+        async function uploadAndDetect() {
+            const imageInput = document.getElementById("imageInput");
+            const file = imageInput.files[0];
+
+            if (!file) {
+                alert("Please select an image file to upload.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("file", file);
+
+            try {
+                const response = await fetch("http://127.0.0.1:8000/detect/", {
+                    method: "POST",
+                    body: formData,
+                });
+
+                if (!response.ok) {
+                    alert("Error: Failed to process the image.");
+                    return;
+                }
+
+                const data = await response.json();
+                const { detections: detectedBoxes, extracted_texts } = data;
+                detections = detectedBoxes;
+                extractedTexts = extracted_texts;
+
+                // Display results
+                displayResults(file, detections, extractedTexts);
+            } catch (error) {
+                console.error("Error:", error);
+                alert("An error occurred while processing the image.");
+            }
+        }
+
+        function displayResults(file, detections, extractedTexts) {
+            const canvas = document.getElementById("canvas");
+            const ctx = canvas.getContext("2d");
+
+            const img = new Image();
+            img.onload = () => {
+                const maxWidth = 500;
+                const scale = Math.min(maxWidth / img.width, 1);
+                canvas.width = img.width * scale;
+                canvas.height = img.height * scale;
+
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+                detections.forEach((detection) => {
+                    const [x_min, y_min, x_max, y_max] = detection.box;
+
+                    ctx.strokeStyle = "#4CAF50";
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(
+                        x_min * scale,
+                        y_min * scale,
+                        (x_max - x_min) * scale,
+                        (y_max - y_min) * scale
+                    );
+                });
+            };
+
+            img.src = URL.createObjectURL(file);
+
+            const textList = document.getElementById("textList");
+            textList.innerHTML = "";
+            extractedTexts.forEach((textObject, index) => {
+                const listItem = document.createElement("li");
+                listItem.textContent = `Detection ${index + 1}: ${textObject.text || "No text detected"}`;
+                textList.appendChild(listItem);
+            });
+        }
+
+        function exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            // Add Image to PDF
+            const canvas = document.getElementById("canvas");
+            const imgData = canvas.toDataURL("image/jpeg");
+            doc.addImage(imgData, 'JPEG', 10, 10, 180, 160);
+
+            // Start adding text after the image
+            let yPos = 180;
+
+            // Add Header for Extracted Texts
+            doc.setFontSize(16);
+            doc.text('Extracted Texts:', 10, yPos);
+            doc.setFontSize(12);
+            yPos += 10;
+
+            extractedTexts.forEach((textObject, index) => {
+                // Check if the text fits the current page
+                if (yPos > 250) {
+                    doc.addPage();
+                    yPos = 10;
+                }
+                doc.text(`${index + 1}: ${textObject.text || "No text detected"}`, 10, yPos);
+                yPos += 10;
+            });
+
+            // Save the generated PDF
+            doc.save("output.pdf");
+        }
+    </script>
+</body>
+</html>
